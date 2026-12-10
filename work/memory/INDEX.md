@@ -3,7 +3,7 @@ format: bonsai.memory/1   # fields: bonsai check --schema bonsai.memory; how to 
 id: null
 title: Memory index
 kind: index
-updated: 2026-10-25
+updated: 2026-12-10
 source: null
 labels: {}
 ---
@@ -14,3 +14,5 @@ labels: {}
   one climb at the combined HEAD proves them all
 - [The compose project "linksink" is the person's own stack](M-compose-project-is-the-persons.md): every agent
   compose call passes its own -p, scripts included
+- [Nothing about the person's servers in this public repo](M-no-server-details-in-repo.md): before any
+  STATE, note, report or commit that touches the VPS, and before every push
