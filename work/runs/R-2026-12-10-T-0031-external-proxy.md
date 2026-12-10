@@ -7,7 +7,7 @@ model: opus
 started: 2026-12-10 08:19
 finished: 2026-12-10 08:29
 outcome: needs-person
-commits: ["bd64129", "257d632", "f8b8342", "a11a22f", "ece32c0", "9ee5a35", "9faffb9"]
+commits: ["bd64129", "257d632", "f8b8342", "a11a22f", "ece32c0", "9ee5a35", "9faffb9", "fbb71e6", "67b3534"]
 labels: {}
 ---
 
@@ -34,15 +34,23 @@ labels: {}
 - 08:25 ece32c0: CI external-mode smoke test and the nginx address check; its probe run locally against the stand-in
   proxy fails on exactly the `/api/auth` case.
 - 08:26 9ee5a35: SERVER.md case C, env examples, README.
+- 08:29 Climb at 9faffb9: rung 0 red, approve-first (a person's moves). Reported needs-input; two asks filed
+  (agent:h-b2e9fdec3524 approve T-0031, agent:h-01a590a66a7c the /api/auth fix).
+- 08:31 The person, in this session: "go with option 1, fix it in hooks.server.ts".
+- 08:33 67b3534: `keyByClientAddress` in src/lib/server/auth-form.ts sets a /api/auth request's X-Forwarded-For to
+  `event.getClientAddress()`, called from src/hooks.server.ts before svelteKitHandler. New
+  src/lib/server/auth-form.spec.ts (2 tests): passes; with the helper's line blanked, the second fails
+  "expected 429 to be 401". Rebuilt app behind the stand-in proxy: the CI probe passes on both paths (exit 0);
+  `/login` straight on the app with no header still 200. `npm run check`: 0 errors; `npm run lint`: exit 0.
 
 ## What is different now
 
 LinkSink can now run behind a server's own web server. Two lines in its settings file switch Caddy off and make the
 app listen only inside the machine, at a port the settings name; the update script, the GitHub deploy and the
 server guide (new case C, with a ready nginx block) all know the mode. Without those two lines nothing changes. One
-thing is not right yet and needs a decision: behind nginx, a visitor who forges one header when signing in through
-the app's API (not the sign-in page) lands in a shared bucket of sign-in tries, so they can use up the tries of
-everyone else who does the same. The sign-in page itself is fine.
+thing was wrong behind nginx and is fixed, by the person's choice: a visitor who forged one header when signing in
+through the app's API landed in a shared bucket of sign-in tries. Now every sign-in, page or API, counts against the
+visitor's own address.
 
 ## Deviations from the plan
 
@@ -55,7 +63,8 @@ everyone else who does the same. The sign-in page itself is fine.
   compose projects, and the smoke test, are replaced by: config diffs with the real compose CLI, update.sh against
   stand-in docker/curl with a real HTTP server for the external check, and the address check on the built app run
   with node behind a stand-in for nginx. The CI smoke test itself has never run: it runs on the first push.
-- **The address check is red on one path** (next section), so the report is needs-input, not done.
+- **App code changed** (src/hooks.server.ts, src/lib/server/auth-form.ts), outside the plan's scope, after the
+  address check found the bug, reported it, and the person chose option 1 (2026-12-10 08:31).
 
 ## The address check
 
@@ -86,9 +95,19 @@ API   E 127.0.1.6 forging 3.3.3.3 once:    429     <- another visitor, refused o
 API   F 127.0.1.5 (D) again, no header:    401
 ```
 
-The CI step "Check the visitor's address through nginx" asserts both paths; its probe, run locally against the same
-stand-in, ends `api: visitor 127.0.0.5, forged 198.51.100.1, its 1st try: 429 (want 401)`, exit 1. It will be red in
-CI until this is settled.
+The CI step "Check the visitor's address through nginx" asserts both paths; before the fix its probe, run locally
+against the same stand-in, ended `api: visitor 127.0.0.5, forged 198.51.100.1, its 1st try: 429 (want 401)`, exit 1.
+
+**The fix (67b3534, the person's option 1).** Every /api/auth request's X-Forwarded-For is set to SvelteKit's client
+address before Better Auth sees it, as `authPost` already does for the forms. After it, on the rebuilt app:
+
+```
+api: visitor 127.0.0.4, forged 198.51.100.4, its 4th try: 429 (want 429)
+api: visitor 127.0.0.5, forged 198.51.100.1, its 1st try: 401 (want 401)
+probe-exit=0
+```
+
+Behind Caddy nothing changes: the header already held the one address the app resolves.
 
 ## Ladder
 
@@ -161,7 +180,6 @@ Not known; the session's rows in `.bonsai/sessions.md`.
 
 ## Left for next time
 
-- The decision on `/api/auth` behind an appending proxy (the report's question).
 - The approve-first record for T-0031 (rung 0), a person's moves; then one climb.
 - The CI smoke test and SERVER.md's case C on a real Docker engine: on the first push, and by the verifier.
 - Proposed: `nginx -t` on the case C block in CI (the address check uses a smaller block).
