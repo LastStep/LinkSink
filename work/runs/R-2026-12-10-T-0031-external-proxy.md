@@ -186,3 +186,22 @@ Not known; the session's rows in `.bonsai/sessions.md`.
 ## Verifier
 
 > Added by the verifier, in a fresh context. Pass or fail, with reasons.
+
+Two fresh verifiers at ee279bb, briefed by the orchestrator (no builder report given):
+
+- **Tests and correctness: PASS** (M-2026-12-10-928fc7f9, thread M-2026-12-10-f5c27fff). "T-0031 passes ... at
+  commit ee279bb." Default mode's `compose config` identical at d862a6a and ee279bb; both update.sh branches run
+  against stand-ins; the second new test fails with the fix removed (429 expected 401), the first guards another
+  mistake; its own climb green, rungs 0 to 5, 647 unit, 80 e2e. Risks, not blocking: update.sh's external branch has
+  not run against a real container; the deploy job has not run; `:` in COMPOSE_FILE is Linux-only.
+- **Security: PASS** (M-2026-12-10-12786929, thread M-2026-12-10-1400b74b). "No blocking findings." The app reachable
+  only on 127.0.0.1; no client chooses or shares a rate-limit key on the form or /api/auth (CI through real nginx:
+  401, 401, 401, 429, then 401 for the next visitor); the hook's path check matches Better Auth's own. Risks, not
+  blocking: Docker before 28.0 exposes 127.0.0.1 ports to the local segment (moby #45610; the VPS runs 29.9);
+  update.sh checks only the first binding; switching modes without `docker compose down` leaves Caddy running; a
+  direct /api/auth request with no X-Forwarded-For answers 500 (only the machine itself can send one).
+- **Facts lens:** not run; no blocking findings to count.
+- **CI:** run 48508244801 at ee279bb, success: ladder, image (both smoke tests, the nginx address check), bonsai check.
+
+Landed on main by the orchestrator, 2026-12-10, after its own read of the diff d862a6a..ee279bb and the green local
+climb at ee279bb (`.bonsai/local/ladder/T-0031.json`, dirty false).
