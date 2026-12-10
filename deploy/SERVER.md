@@ -1,16 +1,20 @@
 # Running LinkSink on another Docker machine
 
 This is for running LinkSink somewhere other than the computer you develop on. That machine needs no source code
-and builds nothing: it runs the image GitHub publishes, `ghcr.io/laststep/linksink`, from four small files
-(`compose.yaml`, `deploy/Caddyfile`, `deploy/update.sh` and `.env`). For trying it on this computer, see
-`deploy/README.md` instead.
+and builds nothing: it runs the image GitHub publishes, `ghcr.io/laststep/linksink`, from a few small files
+(`compose.yaml`, `deploy/Caddyfile`, `deploy/compose.external.yaml`, `deploy/update.sh` and `.env`). For trying it on
+this computer, see `deploy/README.md` instead.
 
-There are two cases, and the steps say where they differ:
+There are three cases, and the steps say where they differ:
 
 - **A. A server with a domain**, e.g. a VPS reached at `links.example.com`. Caddy gets a real certificate from
   Let's Encrypt, mail is sent through Resend, and LinkSink answers on every address of the server.
 - **B. Another machine on your home network, with no domain**, e.g. a spare PC or a NAS at `192.168.1.20`. Caddy
   makes its own certificate, so each browser warns once (or never, once you trust it), and mail can stay in the log.
+- **C. A server that already runs a reverse proxy** (nginx, Traefik) on ports 80 and 443 for other sites, e.g. a VPS
+  serving several apps from one certificate. LinkSink runs in external mode (ADR-0006): its Caddy stays off, the app
+  listens on `127.0.0.1` only, and the server's own proxy handles HTTPS and forwards visitors to it. Mail through
+  Resend, as in case A.
 
 ## Once, on GitHub: make the image public
 
@@ -37,6 +41,9 @@ To keep it private instead: make a GitHub token (classic) with only `read:packag
   name through port 80.
 - **Case B:** a fixed address on the home network (a DHCP reservation in your router), and ports 80 and 443 free on
   that machine.
+- **Case C:** the domain's DNS record pointing at the server, the proxy already answering on 80 and 443, a
+  certificate that covers the domain (the server's own, e.g. from certbot), and one free port on `127.0.0.1` for
+  LinkSink, e.g. `3100` (`ss -ltn | grep :3100` prints nothing).
 
 ## 1. Get the files
 
@@ -47,13 +54,15 @@ mkdir -p ~/linksink/deploy && cd ~/linksink
 base=https://raw.githubusercontent.com/LastStep/LinkSink/main
 curl -fsSLo compose.yaml "$base/compose.yaml"
 curl -fsSLo deploy/Caddyfile "$base/deploy/Caddyfile"
+curl -fsSLo deploy/compose.external.yaml "$base/deploy/compose.external.yaml"
 curl -fsSLo deploy/update.sh "$base/deploy/update.sh"
 curl -fsSLo .env "$base/deploy/server.env.example"
 chmod 600 .env
 ```
 
-That is the whole install: `compose.yaml` names the image, `deploy/Caddyfile` is Caddy's setup, `deploy/update.sh`
-updates it later, and `.env` holds the settings. Never use `deploy/env.example` on another machine: it is set up for
+That is the whole install: `compose.yaml` names the image, `deploy/Caddyfile` is Caddy's setup,
+`deploy/compose.external.yaml` turns Caddy off in case C (and changes nothing until `.env` names it),
+`deploy/update.sh` updates it later, and `.env` holds the settings. Never use `deploy/env.example` on another machine: it is set up for
 this computer only (console mail, port 8080, reachable from itself only).
 
 ## 2. Write the settings
@@ -78,6 +87,63 @@ each mail, sign-in and reset links included, to `docker compose logs app`, which
 machine can read. That is acceptable on a home machine only you use, and never on a server: `deploy/update.sh`
 refuses to run with `console` on a public domain.
 
+### Case C: the settings, and the server's proxy
+
+In `.env`, set `LINKSINK_HOST` to the domain (`linksink.example.com`), the secret and Resend's three lines as in case
+A, and uncomment the two external-mode lines at the end of the file:
+
+```bash
+COMPOSE_FILE=compose.yaml:deploy/compose.external.yaml
+LINKSINK_APP_PORT=3100
+```
+
+`COMPOSE_FILE` makes every `docker compose` command in this folder (and `deploy/update.sh`) add
+`deploy/compose.external.yaml`: Caddy never starts, and the app is published on `127.0.0.1:3100` only, never on
+another address, so nothing outside the server reaches it except through the proxy. `LINKSINK_LISTEN` and
+`LINKSINK_HTTP_PORT` then do nothing. On a machine where LinkSink already ran with its Caddy, run
+`docker compose down` (the data stays) before adding the two lines, so that Caddy's container stops too. To go back,
+delete the two lines and run `sh deploy/update.sh`.
+
+The proxy then owns what Caddy did: HTTPS, the redirect from http, HSTS and the upload size. For nginx, one file,
+e.g. `/etc/nginx/sites-available/linksink` (put your domain, certificate paths and port in):
+
+```nginx
+# LinkSink (deploy/SERVER.md, case C): HTTPS here, the app on 127.0.0.1:3100.
+server {
+    listen 80;
+    listen [::]:80;
+    server_name linksink.example.com;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    listen [::]:443 ssl;
+    server_name linksink.example.com;
+
+    ssl_certificate     /etc/letsencrypt/live/example.com/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/example.com/privkey.pem;
+
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    # An import uploads at most 20 MB.
+    client_max_body_size 20M;
+
+    location / {
+        proxy_pass http://127.0.0.1:3100;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+```
+
+Then `ln -s /etc/nginx/sites-available/linksink /etc/nginx/sites-enabled/`, `nginx -t` and `systemctl reload nginx`.
+Keep `Host $host` (the app builds its links from it) and keep the visitor's own address last in `X-Forwarded-For`:
+LinkSink limits sign-in attempts per visitor and reads that last entry, which `$proxy_add_x_forwarded_for` writes.
+Another proxy (Traefik, Apache, Caddy of your own) needs the same four headers and the same 20 MB limit.
+
 ## 3. Start it
 
 ```bash
@@ -85,7 +151,9 @@ sh deploy/update.sh
 ```
 
 It pulls the image, starts LinkSink, waits until it is healthy and checks that `https://<LINKSINK_HOST>/login`
-answers. The first time takes a minute or two (the image is about 500 MB). It ends with
+answers. In case C it checks the app itself instead, at `http://127.0.0.1:<LINKSINK_APP_PORT>/login` with your domain
+as the Host, and never touches Caddy; check the proxy yourself with `curl -I https://<LINKSINK_HOST>/login` (200,
+with a `strict-transport-security` line). The first time takes a minute or two (the image is about 500 MB). It ends with
 `update: LinkSink runs ghcr.io/laststep/linksink:latest at https://<your host>`. The plain commands do the same
 without the checks: `docker compose pull`, then `docker compose up -d`.
 
@@ -101,7 +169,7 @@ To stop the warning for good, trust Caddy's own authority on each device. Copy i
 a phone, install it as a CA certificate in the security settings (iPhone: then turn it on under General, About,
 Certificate Trust Settings).
 
-**If it does not start**, `docker compose logs app` and `docker compose logs caddy` say why; `deploy/README.md`
+**If it does not start**, `docker compose logs app` and `docker compose logs caddy` (not in case C) say why; `deploy/README.md`
 ("If it does not start") lists the usual messages. For case A, Caddy's log shows the certificate request: a
 `challenge failed` there means the domain does not point at this server yet, or port 80 is closed.
 
@@ -162,11 +230,12 @@ them again as in step 1 (not `.env`).
 
 Your data stays in the volume through every update. `docker compose down -v` deletes it, with Caddy's certificates.
 
-## 6. Deploy from GitHub on every push (case A)
+## 6. Deploy from GitHub on every push (cases A and C)
 
 Once this is set up, each push to `main` that passes CI also updates the server: the `deploy` workflow signs in over
-SSH, copies `compose.yaml`, the Caddyfile and `update.sh` into the server's folder, runs `deploy/update.sh` with that
-commit's image, and checks `https://<domain>/login` from GitHub. Until the secrets below exist, it skips with a
+SSH, copies `compose.yaml`, the Caddyfile, `compose.external.yaml` and `update.sh` into the server's folder, runs
+`deploy/update.sh` with that commit's image, and checks `https://<domain>/login` from GitHub. Case C needs nothing
+more: the server's `.env` picks the mode, and the check from GitHub goes through the server's own proxy. Until the secrets below exist, it skips with a
 notice ("Deploy skipped") and CI stays green. You can also run it by hand for any published tag: GitHub, Actions,
 **deploy**, **Run workflow**, and type the tag (`latest`, `1.2.0` or `sha-1a2b3c4`).
 
@@ -200,7 +269,7 @@ notice ("Deploy skipped") and CI stays green. You can also run it by hand for an
    ssh-keyscan -t ed25519 links.example.com > linksink-known-hosts
    ```
 
-   The first line should list LinkSink's two containers.
+   The first line should list LinkSink's containers: two, or in case C one (the app).
 
 4. **On GitHub**: the repository, **Settings**, **Secrets and variables**, **Actions**, **New repository secret**,
    once for each:
@@ -219,7 +288,7 @@ notice ("Deploy skipped") and CI stays green. You can also run it by hand for an
 To check it: GitHub, Actions, **deploy**, **Run workflow** with `latest`. The run's summary ends with
 `Deployed latest to https://links.example.com`.
 
-## 7. Check the address LinkSink sees (case A)
+## 7. Check the address LinkSink sees (cases A and C)
 
 LinkSink limits sign-in attempts per visitor address, so it must see each visitor's own address, not one address
 for everyone. Sign in from your phone over mobile data (not your home Wi-Fi), then on the server:
@@ -230,7 +299,8 @@ docker compose exec app node -e "const D=require('better-sqlite3'); for (const s
 
 The newest line should show your phone's public address (search "what is my IP" on the phone). If it shows an
 address like `172.18.0.1` instead, Docker is hiding visitors' addresses, typically for visitors over IPv6 when
-Docker's IPv6 is off: write that down for T-0020, and LinkSink still works meanwhile.
+Docker's IPv6 is off: write that down for T-0020, and LinkSink still works meanwhile. In case C an address like
+`127.0.0.1` or the server's own means the proxy is not sending `X-Forwarded-For` as above.
 
 ## What is where
 
@@ -239,8 +309,8 @@ Docker's IPv6 is off: write that down for T-0020, and LinkSink still works meanw
 | Settings                    | `.env` in the LinkSink folder (example: `deploy/server.env.example`)                                     |
 | The image it runs           | `LINKSINK_IMAGE` in `.env`; `ghcr.io/laststep/linksink:latest` when empty                                |
 | Account, links, page images | the volume `linksink_data`                                                                               |
-| Certificates                | the volume `linksink_caddy_data`                                                                         |
-| Logs                        | `docker compose logs app`, `docker compose logs caddy`                                                   |
+| Certificates                | the volume `linksink_caddy_data`; in case C, wherever the server's proxy keeps its own                   |
+| Logs                        | `docker compose logs app`, `docker compose logs caddy` (none in case C)                                  |
 | Stop, start, remove         | `docker compose stop`, `start`, `down` (data stays); `down -v` deletes the data and Caddy's certificates |
 
 Backups of the volume (Litestream and restic) are not set up yet: that is T-0020. Until then, the file from step 4

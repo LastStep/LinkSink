@@ -6,6 +6,8 @@ the LinkSink folder.
 
 To run LinkSink on another machine (a server with a domain, or another computer at home) from the image GitHub
 publishes, with no source there, see **`deploy/SERVER.md`**. It also says how to move your links there from here.
+A server whose own reverse proxy (nginx) already holds ports 80 and 443 runs LinkSink in external mode, with no Caddy
+and the app on 127.0.0.1 only: `deploy/SERVER.md`, case C.
 
 ## Before you start
 
