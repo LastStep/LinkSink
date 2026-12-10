@@ -53,3 +53,13 @@ export async function authPost(
 			: ((data as { message?: string } | null)?.message ?? 'That did not work. Try again.');
 	return { ok: false, status: res.status, message, code: (data as { code?: string } | null)?.code };
 }
+
+/**
+ * Sets a direct /api/auth request's X-Forwarded-For to the client address SvelteKit resolved for it (adapter-node's
+ * XFF_DEPTH entry, the visitor), as `authPost` does for the forms. Better Auth reads that header itself and trusts it
+ * only when it holds one address: behind a proxy that appends to it (nginx's $proxy_add_x_forwarded_for), a
+ * client-sent value would otherwise put the request in one shared sign-in rate-limit bucket (ADR-0006, T-0031).
+ */
+export function keyByClientAddress(event: Pick<RequestEvent, 'request' | 'getClientAddress'>) {
+	event.request.headers.set('x-forwarded-for', event.getClientAddress());
+}
