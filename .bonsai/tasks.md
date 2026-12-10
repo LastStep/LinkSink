@@ -5,6 +5,7 @@ Active task when none is named: none (no task reads running)
 
 | Task | Title | Status | Lane | Started | Finished |
 |---|---|---|---|---|---|
+| T-0031 | External reverse-proxy mode (ADR-0006) — Caddy off and the app on 127.0.0.1 behind the host's own proxy, with update.sh, CI and SERVER.md to match | done | full | 2026-12-10 | |
 | T-0030 | A README for the project, with how to host it, and the GitHub repository's description and topics | done | light | 2026-10-25 | 2026-10-25 |
 | T-0029 | CI/CD on GitHub — the ladder and bonsai check on every push, the image published to GHCR, a deploy over SSH, and steps for running LinkSink on another Docker machine | verify | full | 2026-10-25 | |
 | T-0028 | LinkSink's mark is the app's icon everywhere — the browser tab, bookmarks and a phone's home screen | done | light | 2026-10-25 | 2026-10-25 |

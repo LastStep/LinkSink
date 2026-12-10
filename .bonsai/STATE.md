@@ -1,6 +1,6 @@
 ---
 format: bonsai.state/1   # fields: bonsai check --schema bonsai.state; how to fill: skill base:state
-updated: 2026-10-25
+updated: 2026-12-10
 updated_by: orchestrator (opus)
 labels:
   workflow.milestone: "MVP"
@@ -12,17 +12,23 @@ Rewritten whole whenever where the project stands changes; never appended to. A 
 
 ## Now
 
-The combined round landed on 2026-10-25 (e51a96e) and main is pushed to GitHub (github.com/LastStep/LinkSink,
-public, AGPL-3.0). It brought CI/CD (T-0029: on every push the ladder, `bonsai check` and an image smoke test; on
-main, publish to ghcr.io/laststep/linksink and an SSH deploy that skips until its secrets are set), the README
-(T-0030), and five fixes from the person's first test in Docker: sidebar scroll (T-0022), rename a project from its
-page (T-0027), the app icon (T-0028), details showing up live after an import (T-0023), a sort control with Status
-and Last opened (T-0025). One verifier checked the whole round: FAIL on two doc errors, fixed, PASS
-(M-2026-10-25-6aa15134). `bonsai ladder` for each of the seven at 8b74890: 645 unit, 80 e2e, first load on `/`
-58.53 KB of 60.
+**LinkSink is live at https://linksink.laststep.cloud** (2026-12-10), on the person's VPS, behind its own nginx. The
+person signed up and confirmed by email through Resend; sign-up is closed (one account). Each push to `main` that
+passes CI publishes `ghcr.io/laststep/linksink` (public) and deploys it over SSH (proved by a manual deploy, run
+48517293870). **The data has no backup until T-0020.**
 
-The person's own Docker stack (compose project `linksink`, from the main checkout) is running on 127.0.0.1:443 and
-:8080; agents never touch it. No task reads `running`.
+T-0031 (external reverse-proxy mode, ADR-0006) landed on main as a fast-forward to ee279bb, with records at 4a49c56:
+Caddy off, the app on 127.0.0.1 behind the host's proxy, update.sh, CI and SERVER.md case C to match, and the
+/api/auth rate-limit key fix. Verifiers: correctness PASS (M-2026-12-10-928fc7f9), security PASS
+(M-2026-12-10-12786929). CI 48508244801 (branch) and 48509634921 (main) green; publish needed one re-run
+(GHCR "unknown blob").
+
+**The server:** the person's VPS, its own nginx in front (ADR-0006 external mode, deploy/SERVER.md case C), Resend
+for mail. Its private details (users, folders, nginx files, SSH) are kept out of this public repository by the
+person's rule: ask the person. The deploy secrets on GitHub are set.
+
+The person's own Docker stack (compose project `linksink`, from the main checkout) runs on this computer; agents never
+touch it (M-compose-project-is-the-persons). No task reads `running`.
 
 **Built and waiting for the person's test** (each reads `verify`; light tasks read `done`):
 
@@ -57,15 +63,22 @@ upload is at most 20 MB.
 
 ## Next
 
-1. **The person tests,** then closes each `verify` task or files notes; triage them (workflow:brief).
-2. **T-0026, the board view and the link map** (director lane): a discussion with the person first, then options.
-3. **T-0024, several projects and tags per imported folder** (full lane): an amendment of P-T-0019 for the person.
-4. **T-0021** (light): the fetch queue stops on SIGTERM, so `docker compose stop` mid-fetch exits 0.
-5. **T-0020, backups and the VPS deploy** (todo): waits for the VPS facts (Open questions); the deploy itself is
-   T-0029's job once its secrets are set.
+1. **T-0020, backups** (todo, full lane), first: the app runs on the VPS with no backup. Its plan needs the person's
+   two S3-compatible buckets and the LUKS answer (Open questions); the deploy part is done (T-0029, T-0031).
+2. **The person tests,** then closes each `verify` task or files notes; triage them (workflow:brief).
+3. **T-0026, the board view and the link map** (director lane): a discussion with the person first, then options.
+4. **T-0024, several projects and tags per imported folder** (full lane): an amendment of P-T-0019 for the person.
+5. **T-0021** (light): the fetch queue stops on SIGTERM, so `docker compose stop` mid-fetch exits 0.
 6. **T-0010, sync and offline** (ADR-0001), then T-0011 (PWA and phone capture; reuse T-0028's icons, add 192 and
    512 px), then T-0013 (measure at scale): plan P-T-0002 steps 8, 9 and 11.
 7. **Proposed follow-ups,** not yet tasks; the details are in the run reports.
+   - From T-0031 (run report R-2026-12-10-T-0031-external-proxy, verifier risks):
+     - a direct /api/auth request with no X-Forwarded-For answers 500 (only the machine itself can send one);
+     - update.sh checks only the app's first port binding;
+     - switching to external mode without `docker compose down` leaves Caddy running (SERVER.md says to; update.sh
+       does not enforce it);
+     - `nginx -t` on SERVER.md's case C block in CI;
+     - update.sh's external branch has run for real only on the VPS (2026-12-10, fine).
    - From the combined round:
      - fetch details again for failed links (153 of the person's 342 failed on dead or refusing sites);
      - the details watch keeps polling after a failed check, reads only the newest 1,000 unarchived links, and
@@ -86,13 +99,9 @@ upload is at most 20 MB.
 
 ## Open questions
 
-- **Before T-0020 (backups and the VPS), from the person:**
-  - the VPS provider, OS and RAM;
-  - a domain or subdomain pointing at it;
-  - SSH access;
-  - a Resend account;
-  - two S3-compatible buckets for backups;
-  - whether to put the database on a LUKS volume.
+- **Before T-0020 (backups), from the person:** two S3-compatible buckets; whether to put the database on a LUKS
+  volume. The VPS, its domain, SSH and Resend were answered on 2026-12-10.
+- **The visitor's address on the VPS** (SERVER.md step 7): not yet checked from the person's phone on mobile data.
 - **Raindrop's own "Unsorted" collection** defaults to No project on import, in Raindrop files only. That was the
   orchestrator's default (2026-10-25); the person confirms it when they test.
 - **The facts lens** has not re-checked the plan's sync, fields and import passages added after its PASS
@@ -100,6 +109,9 @@ upload is at most 20 MB.
 
 ## Decided lately
 
+- 2026-12-10 LinkSink goes live at linksink.laststep.cloud behind the VPS's nginx (ADR-0006, external mode), fresh,
+  no data moved; backups wait for T-0020 (the person).
+- 2026-12-10 the /api/auth rate-limit key is the resolved client address (the person, option 1; T-0031).
 - 2026-10-25 one ladder climb per combined round, not one per task (the person; M-one-climb-per-combined-round).
 - 2026-10-25 the repository's About section (description, 4 topics) is the person's; leave it.
 - 2026-10-25 LinkSink is licensed AGPL-3.0 (the person). The repository is public at github.com/LastStep/LinkSink.

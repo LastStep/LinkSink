@@ -329,3 +329,15 @@ an artifact for the person to open on phone and desktop).
 - 16:33 Landed: records a625c06, no-ff merge e51a96e. T-0022/23/25/27/28/30 → done; T-0029 → verify; BUG-003/004/005 fixed; run reports merged + landing sections (builder A's finished times were IST 20:30, corrected to 15:00 UTC); STATE rewritten. Next: push main, watch CI/publish, check GHCR.
 - 16:37 main run 40212068492 (27ecd04): all green; publish pushed ghcr.io/laststep/linksink:latest and :sha-27ecd04; deploy skipped with its notice (no secrets). The package is already public (anonymous token + manifest 200); I pulled :sha-27ecd04 anonymously: user node (uid 1000), labels source + revision 27ecd04, Node v22.23.4; removed the test pull. Deleting the merged remote branches (t0029-ci-cd, combined-2026-10-25) was refused by the permission classifier: left for the person.
 - 16:45 Found the person's stack stopped: both containers exited 0 at 14:18:42 UTC (Caddy then app: a compose stop), not recreated, volumes intact. Most likely builder@T-0029's update.sh/data-move tests (14:18-14:19) ran compose under compose.yaml's `name: linksink`. Memory note M-compose-project-is-the-persons. Told the person; not restarted (their call).
+
+## 2026-12-10, T-0031 landing and the go-live (orchestrator after the hand-over, work/notes/handover-2026-12-10.md)
+
+- Briefs: M-2026-12-10-f5c27fff verifier@T-0031#1 (tests and correctness), M-2026-12-10-1400b74b verifier@T-0031#2
+  (security). Reports: M-2026-12-10-928fc7f9 PASS, M-2026-12-10-12786929 PASS. The file briefs in work/briefs/ were
+  the earlier session's drafts of these.
+- Landed as a fast-forward: a merge commit hid the task's approved move from `bonsai check` (the task file ended
+  identical to its base, so git's history simplification dropped the branch's commits). Fast-forward when the base
+  allows it.
+- Go-live steps 1 to 6 of the hand-over done, each on the person's word; step 6b run by the person (my first command
+  used the VPS's `$d` in the local shell: give the person commands that need no state from another shell).
+- Left: the visitor's address from the phone (SERVER.md step 7); T-0020.
