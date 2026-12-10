@@ -5,9 +5,9 @@ task: T-0031
 role: builder
 model: opus
 started: 2026-12-10 08:19
-finished: 2026-12-10 08:29
-outcome: needs-person
-commits: ["bd64129", "257d632", "f8b8342", "a11a22f", "ece32c0", "9ee5a35", "9faffb9", "fbb71e6", "67b3534"]
+finished: 2026-12-10 08:40
+outcome: needs-verifier
+commits: ["bd64129", "257d632", "f8b8342", "a11a22f", "ece32c0", "9ee5a35", "9faffb9", "fbb71e6", "67b3534", "4da3466"]
 labels: {}
 ---
 
@@ -111,21 +111,21 @@ Behind Caddy nothing changes: the header already held the one address the app re
 
 ## Ladder
 
-`flock /tmp/claude-1000/playwright.lock bonsai ladder --task T-0031 --json` at 9faffb9: **green false**.
+The person approved T-0031 in its history (3fbc620 back to plan, d0738ff approved, 54befa0 running: their commits).
+`flock /tmp/claude-1000/playwright.lock bonsai ladder --task T-0031 --json` at 54befa0: **green true**.
 
 | Rung | Check | Result | Evidence |
 |---|---|---|---|
-| 0 | guard | red | `approve-first (work/tasks/T-0031-external-proxy-mode.md)`: "T-0031 reads running in the lane full, whose approve_first needs it, but git history shows no approved since it was first committed". Next: "a person approves the task: move it back to plan, then to approved, then on, each move a commit of its own" (who: person) |
-| 1 | types | skipped | an earlier required rung failed |
-| 2 | lint | skipped | as above |
-| 3 | unit | skipped | as above |
-| 4 | e2e | skipped | as above |
-| 5 | budget | skipped | as above |
+| 0 | guard | green | 194 ms |
+| 1 | types | green | 9.7 s |
+| 2 | lint | green | 15.4 s |
+| 3 | unit | green | 647 tests seen, none skipped (645 before: the 2 new in auth-form.spec.ts), 28.1 s |
+| 4 | e2e | green | 80 tests seen, none skipped, 198.1 s |
+| 5 | budget | green | `npm run build && npm run size`, 8.4 s |
 
-The red is in the records, not the code: d862a6a committed T-0031 already `running`, so history never shows it
-`approved`. Not mine to fix (a person's moves). For information only, not a rung: `npm run lint` exits 0 at 9faffb9
-(prettier and eslint). The branch changes no app code, so rungs 1 and 3 to 5 have nothing new to judge, but they are
-unproven until a climb runs them.
+Earlier climbs, at 9faffb9 and 4da3466: rung 0 red, approve-first (the task had been committed straight as running).
+This report's own commit follows the climb; the climb is repeated at the final HEAD (the report to the caller names
+it).
 
 ## What did not work
 
@@ -180,7 +180,6 @@ Not known; the session's rows in `.bonsai/sessions.md`.
 
 ## Left for next time
 
-- The approve-first record for T-0031 (rung 0), a person's moves; then one climb.
 - The CI smoke test and SERVER.md's case C on a real Docker engine: on the first push, and by the verifier.
 - Proposed: `nginx -t` on the case C block in CI (the address check uses a smaller block).
 
