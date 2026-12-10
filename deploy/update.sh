@@ -1,7 +1,8 @@
 #!/bin/sh
 # deploy/update.sh: brings LinkSink on this machine up to its published image (T-0029; deploy/SERVER.md).
 #
-# Run it in LinkSink's folder (compose.yaml, deploy/Caddyfile and .env), by hand or from the deploy job over SSH:
+# Run it in LinkSink's folder (compose.yaml, deploy/Caddyfile or deploy/compose.external.yaml, and .env), by hand or
+# from the deploy job over SSH:
 #   sh deploy/update.sh                                    # the image .env names (LINKSINK_IMAGE), else latest
 #   sh deploy/update.sh ghcr.io/laststep/linksink:1.2.0    # that image, kept in .env as LINKSINK_IMAGE once it runs
 #
@@ -10,6 +11,10 @@
 # machine; writes the image it named into .env; then removes the older LinkSink images no container uses. Any failure
 # stops it with a non-zero exit, and .env keeps naming the image that ran before. It needs docker with compose, and
 # curl. It never touches the data volumes.
+#
+# External mode (ADR-0006; deploy/SERVER.md, case C), read from compose's own config: when .env's COMPOSE_FILE adds
+# deploy/compose.external.yaml, compose has no Caddy service. Then it never needs or touches Caddy, and checks the app
+# itself at http://127.0.0.1:<LINKSINK_APP_PORT>/login with the Host header LINKSINK_HOST, instead of through Caddy.
 set -eu
 # The files it writes (.env's copy among them) are readable by this user alone.
 umask 077
@@ -21,11 +26,20 @@ fail() {
 }
 
 cd "$(dirname "$0")/.."
-[ -f compose.yaml ] && [ -f deploy/Caddyfile ] || fail "compose.yaml and deploy/Caddyfile are not in $(pwd): run it in LinkSink's folder"
+[ -f compose.yaml ] || fail "compose.yaml is not in $(pwd): run it in LinkSink's folder"
 [ -f .env ] || fail "no .env in $(pwd): write the settings first (deploy/SERVER.md)"
 command -v docker > /dev/null 2>&1 || fail "docker is not installed"
 docker compose version > /dev/null 2>&1 || fail "docker compose is not installed (the compose plugin)"
 command -v curl > /dev/null 2>&1 || fail "curl is not installed"
+
+# The mode, from the services compose itself would run: no Caddy among them is external mode.
+services=$(docker compose config --services) || fail "docker compose cannot read compose.yaml with this .env (see above)"
+if printf '%s\n' "$services" | grep -qx caddy; then
+	external=no
+	[ -f deploy/Caddyfile ] || fail "deploy/Caddyfile is not in $(pwd): run it in LinkSink's folder"
+else
+	external=yes
+fi
 
 # A setting's value in .env: the last line that sets it, without surrounding quotes.
 setting() {
@@ -47,7 +61,7 @@ esac
 if [ "$public" = yes ] && [ "$mail" = console ]; then
 	fail "LINKSINK_MAIL_TRANSPORT=console on $host, a public name: every sign-in and reset link would be printed to the log. Set LINKSINK_MAIL_TRANSPORT=resend with LINKSINK_RESEND_API_KEY and LINKSINK_MAIL_FROM in .env"
 fi
-if [ "$public" = yes ] && [ "$listen" = 127.0.0.1 ]; then
+if [ "$external" = no ] && [ "$public" = yes ] && [ "$listen" = 127.0.0.1 ]; then
 	say "warning: LINKSINK_LISTEN=127.0.0.1, so nothing outside this machine reaches $host, Let's Encrypt included"
 fi
 
@@ -74,6 +88,31 @@ say "pulling $image"
 docker compose pull
 docker image inspect "$image" > /dev/null 2>&1 || fail "$image is not on this machine after the pull (a private image needs docker login ghcr.io: deploy/SERVER.md)"
 docker compose up -d --no-build --pull never --wait --wait-timeout 180
+check=$(mktemp -d)
+trap 'rm -rf "$check"' EXIT
+if [ "$external" = yes ]; then
+	# 4, external mode. The app itself, where the host's proxy reaches it: compose's own record of the published port,
+	# which must be on 127.0.0.1 (deploy/compose.external.yaml). The proxy and its certificate are the host's to check.
+	published=$(docker compose port app 3000 2> /dev/null | head -n 1)
+	case "$published" in
+		127.0.0.1:[0-9]*) port=${published#127.0.0.1:} ;;
+		'') fail "the app is published on no port: COMPOSE_FILE in .env must add deploy/compose.external.yaml (deploy/SERVER.md, case C)" ;;
+		*) fail "the app is published on $published, not on 127.0.0.1 only: use deploy/compose.external.yaml as it is" ;;
+	esac
+	case "$host" in
+		*:*) header="Host: [$host]" ;;
+		*) header="Host: $host" ;;
+	esac
+	url="http://127.0.0.1:$port/login"
+	code=000
+	for _ in $(seq 1 60); do
+		code=$(curl -sS -o /dev/null -w '%{http_code}' --max-time 10 -H "$header" "$url" 2> "$check/error") || true
+		[ "$code" = 200 ] && break
+		sleep 3
+	done
+	[ "$code" = 200 ] || fail "$url ($header) answered $code on this machine: $(cat "$check/error"). See: docker compose logs app"
+	say "$url ($header) answers 200; the host's own proxy serves https://$host"
+else
 # A changed Caddyfile reaches Caddy only in a new container: a copied-over file can be a new file the old one never sees.
 if ! docker compose exec -T caddy cat /etc/caddy/Caddyfile | cmp -s - deploy/Caddyfile; then
 	say "the Caddyfile changed: starting Caddy again"
@@ -87,8 +126,6 @@ case "$listen" in
 	*:*) address="[$listen]" ;;
 	*) address=$listen ;;
 esac
-check=$(mktemp -d)
-trap 'rm -rf "$check"' EXIT
 if [ "$public" = no ]; then
 	# Caddy's own authority signed the certificate: check it against that, not against nothing.
 	for _ in $(seq 1 30); do
@@ -111,6 +148,7 @@ for _ in $(seq 1 60); do
 done
 [ "$code" = 200 ] || fail "$url answered $code on this machine: $(cat "$check/error"). See: docker compose logs caddy app"
 say "$url answers 200"
+fi
 
 # 5. The image named here, kept in .env so a later `docker compose up -d` runs it too. Written back into the same
 # file, so its owner and mode stay as they are.
