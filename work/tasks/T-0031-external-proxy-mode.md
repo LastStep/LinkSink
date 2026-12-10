@@ -2,7 +2,7 @@
 format: bonsai.task/1   # fields: bonsai check --schema bonsai.task; how to fill: skill base:task
 id: T-0031
 title: External reverse-proxy mode (ADR-0006) — Caddy off and the app on 127.0.0.1 behind the host's own proxy, with update.sh, CI and SERVER.md to match
-status: running
+status: plan
 lane: full
 done_when:
   - "With no new setting in .env, `docker compose config` for the default mode is the same as at the task's base commit, apart from additions that change nothing at run time: Caddy runs on 80/443 and the app is published nowhere. CI's existing image smoke test passes unchanged"
