@@ -1,0 +1,19 @@
+# External mode (ADR-0006, T-0031): the host's own reverse proxy (nginx, Traefik) replaces Caddy. Chosen by two lines
+# in the .env beside compose.yaml, which compose reads by itself:
+#   COMPOSE_FILE=compose.yaml:deploy/compose.external.yaml
+#   LINKSINK_APP_PORT=3100
+# Caddy then never starts, the app is published on 127.0.0.1 only at LINKSINK_APP_PORT, and the host's proxy
+# terminates HTTPS and forwards to http://127.0.0.1:<LINKSINK_APP_PORT>. With no COMPOSE_FILE line, nothing here is
+# read and compose.yaml runs as it always has, Caddy on 80 and 443. The proxy's setup: deploy/SERVER.md, case C.
+services:
+  app:
+    # 127.0.0.1 only, never another address: the app trusts the last X-Forwarded-For entry, so a client that reached
+    # it directly could choose its own sign-in rate-limit key. Docker's port publishing passes any host firewall, so
+    # the address here is the only thing keeping it local.
+    ports:
+      - '127.0.0.1:${LINKSINK_APP_PORT:?set LINKSINK_APP_PORT in .env, the port the host proxy forwards to}:3000'
+
+  caddy:
+    # A profile no setting enables: compose leaves Caddy out of up, pull, ps and config --services. deploy/update.sh
+    # reads external mode from exactly that.
+    profiles: ['external-mode-has-no-caddy']
