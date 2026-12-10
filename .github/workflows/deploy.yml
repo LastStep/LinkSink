@@ -1,9 +1,10 @@
 # .github/workflows/deploy.yml: runs a published LinkSink image on the server, over SSH (T-0029).
 #
 # ci.yml calls it after each publish on main, with that commit's image (sha-<short>); a person runs it on demand for
-# a chosen tag (Actions, deploy, Run workflow). It copies compose.yaml, deploy/Caddyfile and deploy/update.sh from the
-# commit it runs on into the server's LinkSink folder, runs deploy/update.sh there (pull, restart, wait until healthy,
-# check https://<host>/login on the server), then checks https://<host>/login from here. With the deploy secrets not
+# a chosen tag (Actions, deploy, Run workflow). It copies compose.yaml, deploy/Caddyfile, deploy/compose.external.yaml
+# and deploy/update.sh from the commit it runs on into the server's LinkSink folder, runs deploy/update.sh there (pull,
+# restart, wait until healthy, check /login on the server, through Caddy or, in external mode, the app on 127.0.0.1),
+# then checks https://<host>/login from here, through whichever proxy the server runs. With the deploy secrets not
 # set it skips with a notice and the run stays green. The secrets, and the server's own setup: deploy/SERVER.md.
 #
 # Repository secrets it reads (Settings, Secrets and variables, Actions):
@@ -125,10 +126,11 @@ jobs:
           } > ~/.ssh/config
           chmod 600 ~/.ssh/config
 
-      # The commit's compose.yaml, Caddyfile and update script; the server's .env and its data are never touched here.
+      # The commit's compose.yaml, Caddyfile, external-mode override and update script, whichever mode the server's .env
+      # picks; the server's .env and its data are never touched here.
       - name: Copy the compose files to the server
         if: steps.settings.outputs.ready == 'true'
-        run: tar -cf - compose.yaml deploy/Caddyfile deploy/update.sh | ssh linksink-server "mkdir -p $DEPLOY_PATH && tar -xf - -C $DEPLOY_PATH"
+        run: tar -cf - compose.yaml deploy/Caddyfile deploy/compose.external.yaml deploy/update.sh | ssh linksink-server "mkdir -p $DEPLOY_PATH && tar -xf - -C $DEPLOY_PATH"
 
       - name: Pull, restart and check on the server
         if: steps.settings.outputs.ready == 'true'
